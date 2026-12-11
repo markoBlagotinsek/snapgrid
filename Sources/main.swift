@@ -94,6 +94,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !AXIsProcessTrusted() {
             menu.addItem(item("Grant Accessibility…", #selector(openAX), on: false))
         }
+        if !AXIsProcessTrusted() {
+            let hint = NSMenuItem(title: "Drag Snapgrid from the Finder window into the list, then switch it on", action: nil, keyEquivalent: "")
+            hint.isEnabled = false
+            menu.addItem(hint)
+        }
         menu.addItem(item("Restart Snapgrid (after granting permissions)", #selector(restart), on: false))
         menu.addItem(item("Quit Snapgrid", #selector(quit), on: false, key: "q"))
     }
@@ -166,8 +171,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let a = NSAlert(); a.messageText = "Couldn't change login item"; a.informativeText = error.localizedDescription; a.runModal()
         }
     }
-    @objc private func openAX() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    @objc private func openAX() { openPrivacyPane("Privacy_Accessibility") }
+    /// Opens a Privacy & Security page and, next to it, a Finder window with this app selected,
+    /// so it can be dragged straight into the list (macOS won't always list a self-signed app on its own).
+    private func openPrivacyPane(_ anchor: String) {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")!)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        }
     }
     @objc private func restart() {
         let path = Bundle.main.bundlePath
