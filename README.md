@@ -19,4 +19,4 @@ Needs the Xcode Command Line Tools (no Xcode). macOS 14 or later, Apple silicon.
 
 Grant **Accessibility** in System Settings → Privacy & Security.
 
-`build.sh` signs with a code-signing identity named "Servitor Local Signing" if your keychain has one, so permissions survive rebuilds; otherwise it signs ad hoc and macOS asks again after each build. Set `SIGNING_NAME` to use another identity.
+`build.sh` signs with a code-signing identity named "Local App Signing" if your keychain has one, so permissions survive rebuilds; otherwise it signs ad hoc and macOS asks again after each build. Set `SIGNING_NAME` to use another identity.

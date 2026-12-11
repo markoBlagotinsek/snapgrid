@@ -1,7 +1,7 @@
 import AppKit
 import os
 
-private let log = Logger(subsystem: "local.Cogitator", category: "zones")
+private let log = Logger(subsystem: "local.Snapgrid", category: "zones")
 
 // MARK: - Storage
 

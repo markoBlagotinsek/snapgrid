@@ -206,19 +206,6 @@ if let me = Bundle.main.bundleIdentifier,
     exit(0)
 }
 
-// One-time carry-over: zones and window-management settings used to live in Servitor's defaults.
-if !UserDefaults.standard.bool(forKey: "didImportServitorSettings") {
-    let mine = UserDefaults.standard
-    let alreadyHasZones = mine.dictionaryRepresentation().keys.contains { $0.hasPrefix("zones.") }
-    if !alreadyHasZones, let old = UserDefaults(suiteName: "local.Servitor") {
-        let keep: Set<String> = ["gapInner", "gapOuter", "singleZoneNoGaps", "zoneSnapping", "rectangleShortcuts"]
-        for (key, value) in old.dictionaryRepresentation() where key.hasPrefix("zones.") || keep.contains(key) {
-            mine.set(value, forKey: key)
-        }
-    }
-    mine.set(true, forKey: "didImportServitorSettings")
-}
-
 UserDefaults.standard.register(defaults: ["zoneSnapping": true, "rectangleShortcuts": true,
                                           "gapInner": 8.0, "gapOuter": 8.0,
                                           "singleZoneNoGaps": true])

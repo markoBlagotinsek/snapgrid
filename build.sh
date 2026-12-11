@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 
 APP=build/Snapgrid.app
 # macOS ties the Accessibility permission to this ID + the signing certificate below.
-BUNDLE_ID="${BUNDLE_ID:-local.Cogitator}"
-SIGNING_NAME="${SIGNING_NAME:-Servitor Local Signing}"
+BUNDLE_ID="${BUNDLE_ID:-local.Snapgrid}"
+SIGNING_NAME="${SIGNING_NAME:-Local App Signing}"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -51,12 +51,6 @@ echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
   pkill -x Snapgrid || true
-  # old name: remove its login item, then the app
-  if [[ -x /Applications/Cogitator.app/Contents/MacOS/Cogitator ]]; then
-    pkill -x Cogitator || true
-    /Applications/Cogitator.app/Contents/MacOS/Cogitator --unregister-login-item || true
-    rm -rf /Applications/Cogitator.app
-  fi
   rm -rf /Applications/Snapgrid.app
   cp -R "$APP" /Applications/
   open /Applications/Snapgrid.app
