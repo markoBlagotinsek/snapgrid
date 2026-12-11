@@ -121,11 +121,15 @@ private final class EditorView: NSView {
             let b = NSButton(title: preset.rawValue, target: self, action: #selector(applyPreset(_:)))
             b.identifier = NSUserInterfaceItemIdentifier(preset.rawValue)
             b.bezelStyle = .rounded
+            Self.setIcon(b, LucideIcon.preset(preset))
             return b
         }
         let clear = NSButton(title: "Clear", target: self, action: #selector(clearAll))
         let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel))
         let save = NSButton(title: "Save", target: self, action: #selector(save))
+        Self.setIcon(clear, LucideIcon.eraser)
+        Self.setIcon(cancel, LucideIcon.x)
+        Self.setIcon(save, LucideIcon.check)
         save.keyEquivalent = "\r"
         cancel.keyEquivalent = "\u{1b}"
         buttons += [spacer(), clear, cancel, save]
@@ -152,6 +156,12 @@ private final class EditorView: NSView {
             bar.centerXAnchor.constraint(equalTo: centerXAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor, constant: 24),
         ])
+    }
+
+    private static func setIcon(_ button: NSButton, _ svgBody: String) {
+        button.image = LucideIcon.image(svgBody)
+        button.imagePosition = .imageLeading
+        button.imageHugsTitle = true
     }
 
     /// Flexible gap between the presets and the actions (at least 12 pt).
@@ -320,5 +330,43 @@ private final class EditorView: NSView {
         out.origin.x = min(max(out.minX, 0), bounds.width - out.width)
         out.origin.y = min(max(out.minY, 0), bounds.height - out.height)
         return out
+    }
+}
+
+// MARK: - Toolbar icons
+
+/// Icons from Lucide (https://lucide.dev, ISC license), drawn from their SVG source.
+/// "Priority" (¼ | ½ | ¼) has no Lucide icon, so it uses the same style with its own lines.
+enum LucideIcon {
+    static let frame = #"<rect width="18" height="18" x="3" y="3" rx="2"/>"#
+    static let square = frame                                                        // square
+    static let columns2 = frame + #"<path d="M12 3v18"/>"#                         // columns-2
+    static let columns3 = frame + #"<path d="M9 3v18"/><path d="M15 3v18"/>"#      // columns-3
+    static let grid2x2 = frame + #"<path d="M12 3v18"/><path d="M3 12h18"/>"#      // grid-2x2
+    static let priority = frame + #"<path d="M7.5 3v18"/><path d="M16.5 3v18"/>"#  // custom
+    static let eraser = #"<path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/>"#
+    static let x = #"<path d="M18 6 6 18"/><path d="m6 6 12 12"/>"#
+    static let check = #"<path d="M20 6 9 17l-5-5"/>"#
+
+    static func preset(_ p: ZoneStore.Preset) -> String {
+        switch p {
+        case .single: return square
+        case .twoColumns: return columns2
+        case .threeColumns: return columns3
+        case .grid: return grid2x2
+        case .priority: return priority
+        }
+    }
+
+    /// A 14 pt template image (tinted like the button's text) from an icon's SVG elements.
+    static func image(_ body: String, size: CGFloat = 14) -> NSImage? {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" \
+        stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">\(body)</svg>
+        """
+        guard let img = NSImage(data: Data(svg.utf8)) else { return nil }
+        img.size = NSSize(width: size, height: size)
+        img.isTemplate = true
+        return img
     }
 }
