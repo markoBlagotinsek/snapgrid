@@ -422,6 +422,7 @@ enum LucideIcon {
     static let frame = #"<rect width="18" height="18" x="3" y="3" rx="2"/>"#
     static let square = frame                                                        // square
     static let columns2 = frame + #"<path d="M12 3v18"/>"#                         // columns-2
+    static let rows2 = frame + #"<path d="M3 12h18"/>"#                            // rows-2
     static let columns3 = frame + #"<path d="M9 3v18"/><path d="M15 3v18"/>"#      // columns-3
     static let grid2x2 = frame + #"<path d="M12 3v18"/><path d="M3 12h18"/>"#      // grid-2x2
     static let priority = frame + #"<path d="M7.5 3v18"/><path d="M16.5 3v18"/>"#  // custom
@@ -433,6 +434,7 @@ enum LucideIcon {
         switch p {
         case .single: return square
         case .twoColumns: return columns2
+        case .twoRows: return rows2
         case .threeColumns: return columns3
         case .grid: return grid2x2
         case .priority: return priority
