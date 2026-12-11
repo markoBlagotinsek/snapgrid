@@ -45,11 +45,15 @@ enum ShortcutStore {
     private static let overridesKey = "shortcuts"
 
     /// True while the shortcuts window is recording a key, so the event tap lets keys through.
-    static var isRecording = false
+    static var isRecording = false { didSet { publish() } }
 
     static var isEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: enabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: enabledKey); NotificationCenter.default.post(name: didChange, object: nil) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: enabledKey)
+            publish()
+            NotificationCenter.default.post(name: didChange, object: nil)
+        }
     }
 
     // Key codes: ← 123, → 124, ↓ 125, ↑ 126, ↩ 36, ⌫ 51, - 27, = 24,
@@ -102,30 +106,51 @@ enum ShortcutStore {
             if v == d { o.removeValue(forKey: a.rawValue) }
         }
         UserDefaults.standard.set(o, forKey: overridesKey)
-        lookup = nil
+        publish()
         NotificationCenter.default.post(name: didChange, object: nil)
         return previousOwner
     }
 
     static func restoreDefaults() {
         UserDefaults.standard.removeObject(forKey: overridesKey)
-        lookup = nil
+        publish()
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 
     static var isCustomized: Bool { !overrides.isEmpty }
 
-    private static var lookup: [Shortcut: WindowAction]?
+    /// Rebuilds the table the event tap reads. Call after any change to shortcuts or the switches.
+    static func publish() {
+        var l: [Shortcut: WindowAction] = [:]
+        for a in WindowAction.allCases { if let s = shortcut(for: a) { l[s] = a } }
+        ShortcutTable.shared.update(enabled: isEnabled, recording: isRecording, lookup: l)
+    }
 
     /// The action bound to a key event, if shortcuts are on.
     static func action(key: Int64, flags: CGEventFlags) -> WindowAction? {
-        guard isEnabled, !isRecording else { return nil }
-        if lookup == nil {
-            var l: [Shortcut: WindowAction] = [:]
-            for a in WindowAction.allCases { if let s = shortcut(for: a) { l[s] = a } }
-            lookup = l
-        }
-        return lookup?[Shortcut(keyCode: key, flags: flags)]
+        ShortcutTable.shared.action(key: key, flags: flags)
+    }
+}
+
+/// A thread-safe copy of the shortcuts for the event tap, which runs on its own thread so a slow
+/// or hung app can never hold up typing. The main thread publishes; the tap only reads.
+final class ShortcutTable: @unchecked Sendable {
+    static let shared = ShortcutTable()
+    private let lock = NSLock()
+    private var enabled = false, recording = false
+    private var lookup: [Shortcut: WindowAction] = [:]
+
+    func update(enabled: Bool, recording: Bool, lookup: [Shortcut: WindowAction]) {
+        lock.lock(); defer { lock.unlock() }
+        self.enabled = enabled
+        self.recording = recording
+        self.lookup = lookup
+    }
+
+    func action(key: Int64, flags: CGEventFlags) -> WindowAction? {
+        lock.lock(); defer { lock.unlock() }
+        guard enabled, !recording else { return nil }
+        return lookup[Shortcut(keyCode: key, flags: flags)]
     }
 }
 

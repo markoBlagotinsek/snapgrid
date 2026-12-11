@@ -119,40 +119,54 @@ final class ZoneOverlay {
     private let view = OverlayView()
     private var shownScreen: NSScreen?
 
+    /// Shows the zones of `screen` (already in screen coordinates). Redraws only what changed.
     func show(on screen: NSScreen, zones: [CGRect], highlighted: Int?) {
-        if panel == nil {
-            let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-            p.level = .floating
-            p.hidesOnDeactivate = false   // Snapgrid is never the active app while you drag another app's window
-            p.backgroundColor = .clear
-            p.isOpaque = false
-            p.hasShadow = false
-            p.ignoresMouseEvents = true
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-            p.contentView = view
-            panel = p
-        }
+        let p = panel ?? makePanel()
         if shownScreen != screen {
-            panel?.setFrame(WindowMover.usableFrame(screen), display: false)
+            let frame = WindowMover.usableFrame(screen)
+            p.setFrame(frame, display: false)
+            view.zones = zones.map { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) }
+            view.highlighted = highlighted
+            view.needsDisplay = true
             shownScreen = screen
+        } else if view.highlighted != highlighted {
+            view.highlighted = highlighted
+            view.needsDisplay = true
         }
-        let origin = WindowMover.usableFrame(screen).origin
-        view.zones = zones.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
-        view.highlighted = highlighted
-        view.needsDisplay = true
-        panel?.orderFrontRegardless()
+        if !p.isVisible { p.orderFrontRegardless() }
     }
 
+    /// Hides the overlay and frees its window (and the full-display backing store it holds).
     func hide() {
-        panel?.orderOut(nil)
+        guard let panel else { return }
+        panel.orderOut(nil)
+        panel.contentView = nil
+        self.panel = nil
         shownScreen = nil
+    }
+
+    private func makePanel() -> NSPanel {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        p.level = .floating
+        p.hidesOnDeactivate = false   // Snapgrid is never the active app while you drag another app's window
+        p.backgroundColor = .clear
+        p.isOpaque = false
+        p.hasShadow = false
+        p.ignoresMouseEvents = true
+        p.isReleasedWhenClosed = false
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        p.contentView = view
+        panel = p
+        return p
     }
 
     private final class OverlayView: NSView {
         var zones: [CGRect] = []
         var highlighted: Int?
         override func draw(_ dirtyRect: NSRect) {
-            for (i, z) in zones.enumerated() { ZoneStyle.draw(z, index: i, highlighted: i == highlighted) }
+            for (i, z) in zones.enumerated() where z.intersects(dirtyRect) {
+                ZoneStyle.draw(z, index: i, highlighted: i == highlighted)
+            }
         }
     }
 }
@@ -161,21 +175,34 @@ final class ZoneOverlay {
 
 /// Watches window drags. Holding ⇧ while dragging shows the zones of the display under the
 /// mouse; releasing the mouse drops the window into the highlighted zone.
+///
+/// Mouse-downs happen constantly in every app, so a mouse-down only records where it was. The
+/// window under it is looked up (in the window server, which is cheap) on the first drag event,
+/// and Accessibility is only asked once that window has really started to move.
 @MainActor
 final class DragSnapper {
     private var monitors: [Any] = []
     private let overlay = ZoneOverlay()
 
-    private var window: AXUIElement?
-    private var startFrame: CGRect?           // Accessibility frame at mouse-down (for Restore)
-    private var windowNumber: CGWindowID?
-    private var startServerBounds: CGRect?    // window-server bounds at mouse-down
-    private var isMoving = false
+    private var downPoint: NSPoint?           // Cocoa coordinates
+    private var downTime = Date.distantPast
+    private var candidate: (id: CGWindowID, pid: pid_t, bounds: CGRect)?   // window-server bounds at mouse-down
+    private var gaveUp = false
     private var checks = 0
+
+    private var window: AXUIElement?          // set once a move is confirmed
+    private var startFrame: CGRect?           // Cocoa frame before the drag (for Restore)
     private var target: CGRect?
-    private var loggedHit: Int?? = nil
+
+    // Per-drag cache: the zones of the display under the mouse and which one is hit.
+    private var zoneScreen: NSScreen?
+    private var zones: [CGRect] = []
+    private var hit: Int?
 
     var enabled: Bool { UserDefaults.standard.bool(forKey: "zoneSnapping") }
+
+    /// How long / how many events / how far to keep checking whether a drag moves a window.
+    private let maxChecks = 10, maxCheckTime: TimeInterval = 0.15, maxCheckDistance: CGFloat = 20
 
     func start() {
         guard monitors.isEmpty else { return }
@@ -193,39 +220,63 @@ final class DragSnapper {
     private func mouseDown() {
         reset()
         guard enabled else { return }
-        window = WindowMover.window(at: NSEvent.mouseLocation)
-        startFrame = window.flatMap(WindowMover.frame(of:))
-        windowNumber = window.flatMap(WindowManager.windowID)
-        startServerBounds = windowNumber.flatMap(Self.serverBounds)
+        downPoint = NSEvent.mouseLocation
+        downTime = Date()
     }
 
     private func dragged(_ e: NSEvent) {
-        guard let window, startFrame != nil else { return }
-        if !isMoving {
-            // Only a real window move counts: not selecting text, and not resizing by an edge.
-            // The window server's bounds update live during a drag; the app's Accessibility
-            // frame can lag by many events, so prefer the former.
-            checks += 1
-            var moved = false
-            if let id = windowNumber, let start = startServerBounds, let now = Self.serverBounds(id) {
-                moved = now.origin != start.origin && now.size == start.size
-            } else if let start = startFrame, let now = WindowMover.frame(of: window) {
-                moved = now.origin != start.origin && now.size == start.size
+        if window == nil {
+            guard !gaveUp, let downPoint else { return }
+            if candidate == nil {
+                candidate = Self.windowUnder(downPoint)
+                if candidate == nil { gaveUp = true; return }
             }
-            guard moved else { return }
-            isMoving = true
-            log.info("window drag detected after \(self.checks) events")
+            guard let c = candidate else { return }
+            checks += 1
+            // Only a real window move counts: not selecting text, and not resizing by an edge.
+            // The window server's bounds update live during a drag (an app's own frame can lag).
+            if let now = Self.serverBounds(c.id), now.origin != c.bounds.origin, now.size == c.bounds.size {
+                window = WindowMover.window(pid: c.pid, windowID: c.id)
+                guard window != nil else { gaveUp = true; return }
+                startFrame = WindowMover.flip(c.bounds)
+                log.info("window drag detected after \(self.checks) events")
+            } else {
+                let p = NSEvent.mouseLocation
+                if checks >= maxChecks || Date().timeIntervalSince(downTime) > maxCheckTime
+                    || hypot(p.x - downPoint.x, p.y - downPoint.y) > maxCheckDistance {
+                    gaveUp = true   // a drag that isn't moving a window (selection, resize, scroll bar…)
+                }
+                return
+            }
         }
         update(shift: Self.shiftHeld(e))
     }
 
     private func flagsChanged(_ e: NSEvent) {
-        if isMoving { update(shift: Self.shiftHeld(e)) }
+        if window != nil { update(shift: Self.shiftHeld(e)) }
     }
 
     /// The event's flags, or the live keyboard state (covers ⇧ pressed between events).
     private static func shiftHeld(_ e: NSEvent) -> Bool {
         e.modifierFlags.contains(.shift) || NSEvent.modifierFlags.contains(.shift)
+    }
+
+    /// The frontmost window under a point, from the window server: normal and floating windows,
+    /// below the Dock and menu bar, skipping invisible ones.
+    private static func windowUnder(_ p: NSPoint) -> (id: CGWindowID, pid: pid_t, bounds: CGRect)? {
+        let cg = WindowMover.flip(CGRect(origin: p, size: .zero)).origin
+        let me = ProcessInfo.processInfo.processIdentifier
+        let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+        for w in list {
+            guard let layer = w[kCGWindowLayer as String] as? Int, (0..<20).contains(layer),
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0 else { continue }
+            guard let d = w[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: d), bounds.contains(cg) else { continue }
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != me,
+                  let id = w[kCGWindowNumber as String] as? CGWindowID else { return nil }
+            return (id, pid, bounds)   // front to back: the first hit is the window that was clicked
+        }
+        return nil
     }
 
     private static func serverBounds(_ id: CGWindowID) -> CGRect? {
@@ -238,21 +289,24 @@ final class DragSnapper {
         guard shift, enabled else {
             overlay.hide()
             target = nil
-            loggedHit = nil
+            hit = nil
             return
         }
         let p = NSEvent.mouseLocation
         guard let screen = WindowMover.screen(containing: p) else { return }
-        let zones = ZoneStore.zones(for: screen)
+        if screen != zoneScreen {
+            zoneScreen = screen
+            zones = ZoneStore.zones(for: screen)
+        }
         // If zones overlap, the smallest one under the mouse wins.
-        let hit = zones.indices.filter { zones[$0].contains(p) }
+        let newHit = zones.indices.filter { zones[$0].contains(p) }
             .min { zones[$0].width * zones[$0].height < zones[$1].width * zones[$1].height }
-        // A display with a single zone fills edge to edge unless the user turned that off.
-        let noGaps = zones.count == 1 && UserDefaults.standard.bool(forKey: "singleZoneNoGaps")
-        target = hit.map { noGaps ? zones[$0] : ZoneStore.padded(zones[$0], in: screen) }
-        if loggedHit != .some(hit) {
-            loggedHit = .some(hit)
-            log.info("shift-drag: \(zones.count) zones, hovering \(hit.map { "zone \($0 + 1)" } ?? "none", privacy: .public)")
+        if newHit != hit || target == nil {
+            hit = newHit
+            // A display with a single zone fills edge to edge unless the user turned that off.
+            let noGaps = zones.count == 1 && UserDefaults.standard.bool(forKey: "singleZoneNoGaps")
+            target = newHit.map { noGaps ? zones[$0] : ZoneStore.padded(zones[$0], in: screen) }
+            log.info("shift-drag: \(self.zones.count) zones, hovering \(newHit.map { "zone \($0 + 1)" } ?? "none", privacy: .public)")
         }
         overlay.show(on: screen, zones: zones, highlighted: hit)
     }
@@ -270,13 +324,15 @@ final class DragSnapper {
     }
 
     private func reset() {
+        downPoint = nil
+        candidate = nil
+        gaveUp = false
+        checks = 0
         window = nil
         startFrame = nil
-        windowNumber = nil
-        startServerBounds = nil
-        loggedHit = nil
-        isMoving = false
-        checks = 0
         target = nil
+        zoneScreen = nil
+        zones = []
+        hit = nil
     }
 }

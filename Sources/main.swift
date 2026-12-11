@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(opts)
 
+        WindowMover.configureAccessibilityTimeout()
+        WindowMover.observeScreenChanges()
         startMonitor()
         dragSnapper.start()
 

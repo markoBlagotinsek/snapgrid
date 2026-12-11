@@ -15,13 +15,36 @@ enum WindowMover {
         CGRect(x: r.minX, y: primaryHeight - r.maxY, width: r.width, height: r.height)
     }
 
+    /// How long one Accessibility call may wait for an app (the system default is about 6 s).
+    /// A hung app then costs a quarter second per call instead of freezing Snapgrid.
+    static let axTimeout: Float = 0.25
+
+    /// Sets the global Accessibility timeout. Call once at launch.
+    static func configureAccessibilityTimeout() {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), axTimeout)
+    }
+
+    /// The Accessibility element for an app, with the short timeout.
+    static func axApp(_ pid: pid_t) -> AXUIElement {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, axTimeout)
+        return app
+    }
+
+    /// The Accessibility window with this window-server ID, if the app exposes it.
+    static func window(pid: pid_t, windowID: CGWindowID) -> AXUIElement? {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp(pid), kAXWindowsAttribute as CFString, &v) == .success,
+              let windows = v as? [AXUIElement] else { return nil }
+        return windows.first { WindowManager.windowID($0) == windowID }
+    }
+
     /// The focused window of the frontmost app.
     static func focusedWindow() -> AXUIElement? {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
-        let axApp = AXUIElementCreateApplication(app.processIdentifier)
         var v: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &v) == .success,
+        guard AXUIElementCopyAttributeValue(axApp(app.processIdentifier), kAXFocusedWindowAttribute as CFString, &v) == .success,
               let v, CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
         return (v as! AXUIElement)
     }
@@ -61,7 +84,7 @@ enum WindowMover {
         AXUIElementGetPid(w, &pid)
 
         // Apps with "enhanced UI" (used by VoiceOver) animate every move; switch it off meanwhile.
-        let app = AXUIElementCreateApplication(pid)
+        let app = axApp(pid)
         let enhanced = boolAttr(app, "AXEnhancedUserInterface")
         if enhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) }
         defer { if enhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) } }
@@ -91,7 +114,9 @@ enum WindowMover {
     /// secondary displays when "Displays have separate Spaces" is off.
     static func usableFrame(_ screen: NSScreen) -> CGRect {
         let key = NSStringFromRect(screen.frame)
-        if let c = usableCache[key], Date().timeIntervalSince(c.time) < 3 { return c.rect }
+        // Kept until the displays, the Dock or the Space change; the minute is only a safety net
+        // for changes macOS doesn't announce (e.g. turning the menu bar's auto-hide on).
+        if let c = usableCache[key], Date().timeIntervalSince(c.time) < 60 { return c.rect }
         var v = screen.visibleFrame
         let menuLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
         let list = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]) ?? []
@@ -107,6 +132,15 @@ enum WindowMover {
         return v
     }
     private static var usableCache: [String: (rect: CGRect, time: Date)] = [:]
+
+    /// Drops the cached usable areas when displays, the Dock or the active Space change.
+    static func observeScreenChanges() {
+        let clear: @Sendable (Notification) -> Void = { _ in MainActor.assumeIsolated { usableCache.removeAll() } }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
+                                               object: nil, queue: .main, using: clear)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
+                                                          object: nil, queue: .main, using: clear)
+    }
 
     // MARK: helpers
 
