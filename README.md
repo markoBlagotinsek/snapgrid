@@ -10,9 +10,9 @@ Window zones and keyboard tiling for macOS.
 
 ## Install
 
-Open `Snapgrid.dmg` and drag **Snapgrid** onto the **Applications** folder in the window that appears, then open it from Applications. If you open it from anywhere else, Snapgrid offers to move itself to Applications first, because macOS keeps its permissions only for that copy.
+Download `Snapgrid.dmg` from the [latest release](https://github.com/markoBlagotinsek/snapgrid/releases/latest), open it and drag **Snapgrid** onto the **Applications** folder in the window that appears, then open it from Applications. If you open it from anywhere else, Snapgrid offers to move itself to Applications first, because macOS keeps its permissions only for that copy.
 
-The app is signed with a local, self-signed identity, not an Apple Developer ID, so on another Mac the first launch needs right-click → **Open**.
+Snapgrid is signed with a local, self-signed identity, not an Apple Developer ID, so macOS blocks its first launch on another Mac. Go to System Settings → Privacy & Security and click **Open Anyway** next to the message about Snapgrid. It runs on Apple silicon Macs with macOS 14 or later.
 
 ## Build
 

@@ -50,6 +50,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
+        let header = NSMenuItem(title: "Snapgrid \(version)", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
         let status = NSMenuItem(title: monitor.isRunning ? "Snapgrid is active" : "Waiting for Accessibility permission…",
                                 action: nil, keyEquivalent: "")
         status.isEnabled = false
