@@ -1,6 +1,6 @@
 import AppKit
 
-/// Global keyboard hook (needs Accessibility permission). Maps Rectangle-style ⌃⌥ chords to window
+/// Global keyboard hook (needs Accessibility permission). Maps the window shortcuts (Shortcuts.swift) to window
 /// actions and swallows them so the focused app never sees them; every other key passes through.
 @MainActor
 final class HotkeyMonitor {
@@ -29,9 +29,9 @@ final class HotkeyMonitor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         }
-        // Rectangle-style window shortcuts (⌃⌥ + arrows, U/I/J/K, D/F/G/E/T, ↩, C, ⌫, -/=, ⌃⌥⌘ ←/→).
-        if type == .keyDown, UserDefaults.standard.bool(forKey: "rectangleShortcuts"),
-           let action = RectangleShortcuts.action(key: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) {
+        // Window shortcuts (defaults: ⌃⌥ + arrows, U/I/J/K, D/F/G/E/T, ↩, C, ⌫, -/=, ⌃⌥⌘ ←/→); user-editable.
+        if type == .keyDown,
+           let action = ShortcutStore.action(key: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) {
             WindowActions.shared.perform(action)
             return nil
         }

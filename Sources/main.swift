@@ -86,11 +86,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(gapsItem)
         menu.addItem(item("No gaps on displays with a single zone", #selector(toggleSingleZoneNoGaps),
                           on: UserDefaults.standard.bool(forKey: "singleZoneNoGaps")))
-        menu.addItem(item("Rectangle shortcuts (⌃⌥ ←→↑↓, U I J K, D F G E T…)", #selector(toggleRectangle),
-                          on: UserDefaults.standard.bool(forKey: "rectangleShortcuts")))
+        // A checkmark shows whether the shortcuts are on; the window has the switch and the key list.
+        menu.addItem(item("Keyboard Shortcuts…", #selector(openShortcuts), on: ShortcutStore.isEnabled))
         if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.knollsoft.Rectangle").isEmpty,
-           UserDefaults.standard.bool(forKey: "rectangleShortcuts") {
-            let warn = NSMenuItem(title: "⚠︎ Rectangle is also running — its shortcuts are shared", action: nil, keyEquivalent: "")
+           ShortcutStore.isEnabled {
+            let warn = NSMenuItem(title: "⚠︎ Rectangle is also running and may use the same shortcuts", action: nil, keyEquivalent: "")
             warn.isEnabled = false
             menu.addItem(warn)
         }
@@ -174,9 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.set(clamp(innerField), forKey: "gapInner")
         UserDefaults.standard.set(clamp(outerField), forKey: "gapOuter")
     }
-    @objc private func toggleRectangle() {
-        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "rectangleShortcuts"), forKey: "rectangleShortcuts")
-    }
+    @objc private func openShortcuts() { ShortcutsWindowController.shared.show() }
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp
         // macOS can hold a registered login item until the user allows it in Login Items.

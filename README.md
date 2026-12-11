@@ -18,15 +18,15 @@ Draw your own layout, hold <kbd>⇧</kbd> while dragging a window to drop it int
 
 ## Features
 
-- **Zones.** Draw your own layout for each display with **Edit Zones…**, or start from a preset: Single Zone, 2 Columns, 3 Columns, 2×2 Grid, Priority.
+- **Zones.** Draw your own layout for each display with **Edit Zones…**, or start from a preset: Single Zone, 2 Columns, 2 Rows, 3 Columns, 2×2 Grid, Priority.
 - **Shift-drag snapping.** Start dragging a window, hold <kbd>⇧</kbd>, and drop it into a zone.
-- **Keyboard tiling** with the same shortcuts as Rectangle's defaults (see below).
+- **Keyboard tiling** with shortcuts you can change in **Keyboard Shortcuts…** (defaults below).
 - **Gaps.** Set the space between windows and at screen edges separately. Displays with a single zone can fill edge to edge.
 - **Lives in the menu bar** and starts at login.
 
 ## Shortcuts
 
-All shortcuts use <kbd>⌃</kbd><kbd>⌥</kbd> plus the key below.
+By default all shortcuts use <kbd>⌃</kbd><kbd>⌥</kbd> plus the key below. Change, remove or restore any of them in **Keyboard Shortcuts…** in the menu.
 
 | Key | Action |
 | --- | --- |

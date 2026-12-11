@@ -1,51 +1,37 @@
 import AppKit
 
-/// Window layouts reachable by keyboard, with Rectangle's default shortcuts.
-enum WindowAction: CaseIterable {
+/// Window layouts reachable by keyboard. Shortcuts for them live in Shortcuts.swift.
+enum WindowAction: String, CaseIterable {
     case leftHalf, rightHalf, topHalf, bottomHalf
     case topLeft, topRight, bottomLeft, bottomRight
     case firstThird, centerThird, lastThird, firstTwoThirds, lastTwoThirds
     case maximize, maximizeHeight, center, larger, smaller, restore
     case nextDisplay, previousDisplay
-}
 
-/// Rectangle's default ("recommended") key bindings.
-enum RectangleShortcuts {
-    private struct Combo: Hashable { let key: Int64; let mods: UInt64 }
-
-    private static let relevant: CGEventFlags = [.maskControl, .maskAlternate, .maskCommand, .maskShift]
-    private static let ctrlOpt: UInt64 = CGEventFlags([.maskControl, .maskAlternate]).rawValue
-    private static let ctrlOptShift: UInt64 = CGEventFlags([.maskControl, .maskAlternate, .maskShift]).rawValue
-    private static let ctrlOptCmd: UInt64 = CGEventFlags([.maskControl, .maskAlternate, .maskCommand]).rawValue
-
-    // Key codes: ← 123, → 124, ↓ 125, ↑ 126, ↩ 36, ⌫ 51, - 27, = 24,
-    // U 32, I 34, J 38, K 40, D 2, F 3, G 5, E 14, T 17, C 8
-    private static let map: [Combo: WindowAction] = [
-        Combo(key: 123, mods: ctrlOpt): .leftHalf,
-        Combo(key: 124, mods: ctrlOpt): .rightHalf,
-        Combo(key: 126, mods: ctrlOpt): .topHalf,
-        Combo(key: 125, mods: ctrlOpt): .bottomHalf,
-        Combo(key: 32, mods: ctrlOpt): .topLeft,
-        Combo(key: 34, mods: ctrlOpt): .topRight,
-        Combo(key: 38, mods: ctrlOpt): .bottomLeft,
-        Combo(key: 40, mods: ctrlOpt): .bottomRight,
-        Combo(key: 2, mods: ctrlOpt): .firstThird,
-        Combo(key: 3, mods: ctrlOpt): .centerThird,
-        Combo(key: 5, mods: ctrlOpt): .lastThird,
-        Combo(key: 14, mods: ctrlOpt): .firstTwoThirds,
-        Combo(key: 17, mods: ctrlOpt): .lastTwoThirds,
-        Combo(key: 36, mods: ctrlOpt): .maximize,
-        Combo(key: 126, mods: ctrlOptShift): .maximizeHeight,
-        Combo(key: 8, mods: ctrlOpt): .center,
-        Combo(key: 24, mods: ctrlOpt): .larger,
-        Combo(key: 27, mods: ctrlOpt): .smaller,
-        Combo(key: 51, mods: ctrlOpt): .restore,
-        Combo(key: 124, mods: ctrlOptCmd): .nextDisplay,
-        Combo(key: 123, mods: ctrlOptCmd): .previousDisplay,
-    ]
-
-    static func action(key: Int64, flags: CGEventFlags) -> WindowAction? {
-        map[Combo(key: key, mods: flags.intersection(relevant).rawValue)]
+    var title: String {
+        switch self {
+        case .leftHalf: return "Left Half"
+        case .rightHalf: return "Right Half"
+        case .topHalf: return "Top Half"
+        case .bottomHalf: return "Bottom Half"
+        case .topLeft: return "Top Left"
+        case .topRight: return "Top Right"
+        case .bottomLeft: return "Bottom Left"
+        case .bottomRight: return "Bottom Right"
+        case .firstThird: return "First Third"
+        case .centerThird: return "Center Third"
+        case .lastThird: return "Last Third"
+        case .firstTwoThirds: return "First Two Thirds"
+        case .lastTwoThirds: return "Last Two Thirds"
+        case .maximize: return "Maximize"
+        case .maximizeHeight: return "Maximize Height"
+        case .center: return "Center"
+        case .larger: return "Make Larger"
+        case .smaller: return "Make Smaller"
+        case .restore: return "Restore"
+        case .nextDisplay: return "Next Display"
+        case .previousDisplay: return "Previous Display"
+        }
     }
 }
 
