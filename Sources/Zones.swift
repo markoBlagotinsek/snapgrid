@@ -10,12 +10,14 @@ private let log = Logger(subsystem: "local.Snapgrid", category: "zones")
 @MainActor
 enum ZoneStore {
     enum Preset: String, CaseIterable {
-        case single = "Single Zone", twoColumns = "2 Columns", threeColumns = "3 Columns", grid = "2×2 Grid", priority = "Priority"
+        case single = "Single Zone", twoColumns = "2 Columns", twoRows = "2 Rows", threeColumns = "3 Columns", grid = "2×2 Grid", priority = "Priority"
 
         var zones: [CGRect] {
             switch self {
             case .single: return [CGRect(x: 0, y: 0, width: 1, height: 1)]
             case .twoColumns: return [CGRect(x: 0, y: 0, width: 0.5, height: 1), CGRect(x: 0.5, y: 0, width: 0.5, height: 1)]
+            // AppKit y grows upward: the first zone (number 1) is the top half.
+            case .twoRows: return [CGRect(x: 0, y: 0.5, width: 1, height: 0.5), CGRect(x: 0, y: 0, width: 1, height: 0.5)]
             case .threeColumns: return (0..<3).map { CGRect(x: CGFloat($0) / 3, y: 0, width: 1.0 / 3, height: 1) }
             case .grid: return [CGRect(x: 0, y: 0.5, width: 0.5, height: 0.5), CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5),
                                 CGRect(x: 0, y: 0, width: 0.5, height: 0.5), CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5)]
