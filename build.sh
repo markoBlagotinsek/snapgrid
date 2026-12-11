@@ -53,6 +53,8 @@ if [[ "${1:-}" == "--install" ]]; then
   pkill -x Snapgrid || true
   rm -rf /Applications/Snapgrid.app
   cp -R "$APP" /Applications/
+  # macOS should know only the installed copy, or permissions can attach to the build copy
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" 2>/dev/null || true
   open /Applications/Snapgrid.app
   echo "Installed to /Applications and launched"
 fi
