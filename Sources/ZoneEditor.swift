@@ -146,14 +146,20 @@ private final class EditorView: NSView {
             stack.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
             stack.topAnchor.constraint(equalTo: bar.topAnchor),
             stack.bottomAnchor.constraint(equalTo: bar.bottomAnchor),
+            // Buttons span the full width (presets left, actions right), so the side padding
+            // matches the 16 pt insets whichever line is widest.
+            row.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -32),
             bar.centerXAnchor.constraint(equalTo: centerXAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor, constant: 24),
         ])
     }
 
+    /// Flexible gap between the presets and the actions (at least 12 pt).
     private func spacer() -> NSView {
         let v = NSView()
-        v.widthAnchor.constraint(equalToConstant: 12).isActive = true
+        v.widthAnchor.constraint(greaterThanOrEqualToConstant: 12).isActive = true
+        v.setContentHuggingPriority(.init(1), for: .horizontal)
+        v.setContentCompressionResistancePriority(.init(1), for: .horizontal)
         return v
     }
 
