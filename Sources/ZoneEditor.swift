@@ -76,6 +76,10 @@ private final class EditorView: NSView {
         case resize(index: Int, anchor: NSPoint)
     }
     private var drag: Drag?
+    private weak var toolbar: NSView?
+    private var zonesBeforeDrag: [CGRect]?
+    private let undo = UndoManager()
+    override var undoManager: UndoManager? { undo }
 
     private let handle: CGFloat = 18
     private let snapDistance: CGFloat = 12
@@ -145,6 +149,7 @@ private final class EditorView: NSView {
         bar.addSubview(stack)
         bar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bar)
+        toolbar = bar
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: bar.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: bar.trailingAnchor),
@@ -176,12 +181,31 @@ private final class EditorView: NSView {
     @objc private func applyPreset(_ sender: NSButton) {
         guard let id = sender.identifier?.rawValue, let preset = ZoneStore.Preset(rawValue: id) else { return }
         let o = WindowMover.usableFrame(screen).origin
-        zones = preset.zones.map { ZoneStore.absolute($0, in: screen).offsetBy(dx: -o.x, dy: -o.y) }
+        setZones(preset.zones.map { ZoneStore.absolute($0, in: screen).offsetBy(dx: -o.x, dy: -o.y) }, action: "Apply Preset")
+    }
+
+    @objc private func clearAll() { setZones([], action: "Clear Zones") }
+
+    /// Replaces the zones as one undoable step (⌘Z / ⇧⌘Z).
+    private func setZones(_ new: [CGRect], action: String) {
+        let old = zones
+        undo.registerUndo(withTarget: self) { $0.setZones(old, action: action) }
+        undo.setActionName(action)
+        zones = new
         selected = nil
         needsDisplay = true
     }
 
-    @objc private func clearAll() { zones.removeAll(); selected = nil; needsDisplay = true }
+    private func deleteZone(at i: Int) {
+        guard zones.indices.contains(i) else { return }
+        var new = zones
+        new.remove(at: i)
+        setZones(new, action: "Delete Zone")
+    }
+
+    private func zoneIndex(at p: NSPoint) -> Int? {
+        zones.indices.reversed().first { zones[$0].contains(p) }
+    }
     @objc private func cancel() { onFinish(false) }
     @objc private func save() { onFinish(true) }
 
@@ -225,6 +249,9 @@ private final class EditorView: NSView {
     override func mouseDown(with event: NSEvent) {
         window?.makeKey()
         let p = convert(event.locationInWindow, from: nil)
+        // Clicks on the toolbar's background or labels must not start drawing a zone under it.
+        if let toolbar, toolbar.frame.contains(p) { drag = nil; return }
+        zonesBeforeDrag = zones
         // Corner handles first (on any zone), then zone bodies (topmost = last drawn), else draw new.
         for (i, z) in zones.enumerated().reversed() {
             if let c = corners(of: z).first(where: { hypot($0.x - p.x, $0.y - p.y) <= handle }) {
@@ -235,7 +262,7 @@ private final class EditorView: NSView {
                 return
             }
         }
-        if let i = zones.indices.reversed().first(where: { zones[$0].contains(p) }) {
+        if let i = zoneIndex(at: p) {
             drag = .move(index: i, grabOffset: NSPoint(x: p.x - zones[i].minX, y: p.y - zones[i].minY))
             selected = i
         } else {
@@ -265,32 +292,86 @@ private final class EditorView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard let finished = drag else { return }
+        drag = nil
         // Discard accidental tiny zones.
-        if case .create = drag, let i = selected, zones[i].width < minSize || zones[i].height < minSize {
+        if case .create = finished, let i = selected, zones[i].width < minSize || zones[i].height < minSize {
             zones.remove(at: i)
             selected = nil
         }
-        drag = nil
+        // Register the finished draw / move / resize as one undo step.
+        if let before = zonesBeforeDrag, before != zones {
+            let keepSelection = selected
+            let action: String
+            switch finished {
+            case .create: action = "Draw Zone"
+            case .move: action = "Move Zone"
+            case .resize: action = "Resize Zone"
+            }
+            undo.registerUndo(withTarget: self) { $0.setZones(before, action: action) }
+            undo.setActionName(action)
+            selected = keepSelection
+        }
+        zonesBeforeDrag = nil
         needsDisplay = true
     }
 
-    override func rightMouseDown(with event: NSEvent) {
+    /// Right-click on a zone: a context menu instead of deleting straight away.
+    override func menu(for event: NSEvent) -> NSMenu? {
         let p = convert(event.locationInWindow, from: nil)
-        if let i = zones.indices.reversed().first(where: { zones[$0].contains(p) }) {
-            zones.remove(at: i)
-            selected = nil
-            needsDisplay = true
+        guard let i = zoneIndex(at: p) else { return nil }
+        selected = i
+        needsDisplay = true
+        let m = NSMenu()
+        let del = m.addItem(withTitle: "Delete Zone \(i + 1)", action: #selector(deleteFromMenu(_:)), keyEquivalent: "")
+        del.tag = i
+        del.target = self
+        return m
+    }
+
+    @objc private func deleteFromMenu(_ sender: NSMenuItem) { deleteZone(at: sender.tag) }
+
+    // MARK: accessibility
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
+    override func accessibilityLabel() -> String? { "Zones on \(screen.localizedName)" }
+
+    /// Each drawn zone is a VoiceOver element with a "Delete zone" action.
+    override func accessibilityChildren() -> [Any]? {
+        let zoneElements: [Any] = zones.enumerated().map { i, z in
+            let e = NSAccessibilityElement()
+            e.setAccessibilityParent(self)
+            e.setAccessibilityRole(.group)
+            e.setAccessibilityLabel("Zone \(i + 1), \(Int(z.width)) by \(Int(z.height)) points")
+            e.setAccessibilityFrameInParentSpace(z)
+            e.setAccessibilitySelected(i == selected)
+            e.setAccessibilityCustomActions([NSAccessibilityCustomAction(name: "Delete zone") { [weak self] in
+                self?.deleteZone(at: i); return true
+            }])
+            return e
         }
+        return (super.accessibilityChildren() ?? []) + zoneElements
     }
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 51, 117: // ⌫ / ⌦
-            if let i = selected { zones.remove(at: i); selected = nil; needsDisplay = true }
+            if let i = selected { deleteZone(at: i) }
         case 53: onFinish(false)          // esc
         case 36, 76: onFinish(true)       // ↩
         default: super.keyDown(with: event)
         }
+    }
+
+    /// ⌘Z / ⇧⌘Z (the app has no Edit menu, so handle them here).
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard event.charactersIgnoringModifiers?.lowercased() == "z", mods.contains(.command) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if mods.contains(.shift) { if undo.canRedo { undo.redo() } } else if undo.canUndo { undo.undo() }
+        return true
     }
 
     // MARK: geometry + edge snapping

@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = AppIcon.menuBarImage()
+        statusItem.button?.setAccessibilityLabel("Snapgrid")
+        statusItem.button?.toolTip = "Snapgrid"
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -94,7 +96,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        menu.addItem(item("Launch at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled))
+        let login = item("Launch at login", #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled)
+        if SMAppService.mainApp.status == .requiresApproval {
+            login.title = "Launch at login (needs approval in System Settings…)"
+            login.state = .mixed
+        }
+        menu.addItem(login)
         menu.addItem(.separator())
 
         if !AXIsProcessTrusted() {
@@ -145,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         func row(_ label: String, _ f: NSTextField) -> NSStackView {
             let l = NSTextField(labelWithString: label)
             l.widthAnchor.constraint(equalToConstant: 160).isActive = true
+            f.setAccessibilityTitleUIElement(l)   // VoiceOver reads "Between windows: 8" instead of "text field"
             return NSStackView(views: [l, f, NSTextField(labelWithString: "pt")])
         }
         let innerField = field(ZoneStore.innerGap), outerField = field(ZoneStore.outerGap)
@@ -170,11 +178,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: "rectangleShortcuts"), forKey: "rectangleShortcuts")
     }
     @objc private func toggleLogin() {
+        let service = SMAppService.mainApp
+        // macOS can hold a registered login item until the user allows it in Login Items.
+        if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems(); return }
         do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
-            else { try SMAppService.mainApp.register() }
+            if service.status == .enabled { try service.unregister() } else { try service.register() }
         } catch {
-            let a = NSAlert(); a.messageText = "Couldn't change login item"; a.informativeText = error.localizedDescription; a.runModal()
+            NSLog("Snapgrid: login item change failed: \(error.localizedDescription)")
+            NSApp.activate()
+            let a = NSAlert()
+            a.messageText = "Couldn't change Launch at Login"
+            a.informativeText = "You can turn Snapgrid on or off in System Settings → General → Login Items."
+            a.addButton(withTitle: "Open Login Items")
+            a.addButton(withTitle: "OK")
+            if a.runModal() == .alertFirstButtonReturn { SMAppService.openSystemSettingsLoginItems() }
         }
     }
     @objc private func openAX() { openPrivacyPane("Privacy_Accessibility") }
