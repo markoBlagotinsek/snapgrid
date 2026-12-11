@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let dragSnapper = DragSnapper()
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        guard AppMover.ensureInApplications() else { return }
+
         monitor = HotkeyMonitor()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)

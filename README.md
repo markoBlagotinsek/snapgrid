@@ -8,6 +8,12 @@ Window zones and keyboard tiling for macOS.
 - **Gaps:** set the space between windows and at screen edges separately; displays with a single zone can fill edge to edge.
 - Starts at login.
 
+## Install
+
+Open `Snapgrid.dmg` and drag **Snapgrid** onto the **Applications** folder in the window that appears, then open it from Applications. If you open it from anywhere else, Snapgrid offers to move itself to Applications first, because macOS keeps its permissions only for that copy.
+
+The app is signed with a local, self-signed identity, not an Apple Developer ID, so on another Mac the first launch needs right-click → **Open**.
+
 ## Build
 
 Needs the Xcode Command Line Tools (no Xcode). macOS 14 or later, Apple silicon.
@@ -15,6 +21,7 @@ Needs the Xcode Command Line Tools (no Xcode). macOS 14 or later, Apple silicon.
 ```bash
 ./build.sh            # builds build/Snapgrid.app
 ./build.sh --install  # also copies it to /Applications and launches it
+./build.sh --dmg      # also makes build/Snapgrid.dmg, the drag-to-Applications installer
 ```
 
 Grant **Accessibility** in System Settings → Privacy & Security.

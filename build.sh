@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Snapgrid.app next to this script. Usage: ./build.sh [--install]
+# Builds Snapgrid.app next to this script. Usage: ./build.sh [--install] [--dmg]
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -49,7 +49,7 @@ else
 fi
 echo "Built $APP"
 
-if [[ "${1:-}" == "--install" ]]; then
+if [[ " $* " == *" --install "* ]]; then
   pkill -x Snapgrid || true
   rm -rf /Applications/Snapgrid.app
   cp -R "$APP" /Applications/
@@ -57,4 +57,59 @@ if [[ "${1:-}" == "--install" ]]; then
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" 2>/dev/null || true
   open /Applications/Snapgrid.app
   echo "Installed to /Applications and launched"
+fi
+
+# Installer disk image: build/NAME.dmg opens a window with the app next to an Applications shortcut.
+if [[ " $* " == *" --dmg "* ]]; then
+  NAME=$(basename "$APP" .app)
+  STAGE=build/dmg
+  RW=build/rw.dmg
+  DMG="build/$NAME.dmg"
+  rm -rf "$STAGE" "$RW" "$DMG" && mkdir -p "$STAGE/.background"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  swift tools/dmg-background.swift "$NAME" build/bg.png 1
+  swift tools/dmg-background.swift "$NAME" build/bg@2x.png 2
+  tiffutil -cathidpicheck build/bg.png build/bg@2x.png -out "$STAGE/.background/background.tiff" >/dev/null
+  rm -f build/bg.png build/bg@2x.png
+
+  hdiutil detach "/Volumes/$NAME" -quiet 2>/dev/null || true
+  hdiutil create -volname "$NAME" -srcfolder "$STAGE" -fs HFS+ -format UDRW -ov "$RW" >/dev/null
+  DEV=$(hdiutil attach -readwrite -noverify -noautoopen "$RW" | awk '/Apple_HFS/ {print $1}')
+  # Finder lays out the window (icon size, positions, background). If macOS doesn't allow
+  # controlling Finder, the disk image still works, just without the tidy layout.
+  osascript <<APPLESCRIPT || echo "warning: couldn't lay out the disk image window (Finder automation not allowed?)"
+tell application "Finder"
+  tell disk "$NAME"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {200, 120, 840, 548}
+    set opts to the icon view options of container window
+    set arrangement of opts to not arranged
+    set icon size of opts to 112
+    set text size of opts to 13
+    set background picture of opts to file ".background:background.tiff"
+    set position of item "$NAME.app" of container window to {170, 190}
+    set position of item "Applications" of container window to {470, 190}
+    update without registering applications
+    delay 1
+    close
+  end tell
+end tell
+APPLESCRIPT
+  SetFile -a V "/Volumes/$NAME/.background" 2>/dev/null || true
+  LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+  # Leave no copies on record with macOS, or permissions can attach to them.
+  "$LSREGISTER" -u "/Volumes/$NAME/$NAME.app" 2>/dev/null || true
+  "$LSREGISTER" -u "$STAGE/$NAME.app" 2>/dev/null || true
+  sync
+  hdiutil detach "$DEV" -quiet
+  hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
+  rm -rf "$RW" "$STAGE"
+  # Finder records copies with macOS a moment late, so sweep once more at the end.
+  sleep 2
+  for copy in "$APP" "$STAGE/$NAME.app" "/Volumes/$NAME/$NAME.app"; do "$LSREGISTER" -u "$copy" 2>/dev/null || true; done
+  echo "Disk image: $DMG"
 fi
