@@ -2,6 +2,8 @@
 
 Window zones and keyboard tiling for macOS.
 
+**[⬇ Download Snapgrid for macOS](https://github.com/markoBlagotinsek/snapgrid/releases/latest/download/Snapgrid.dmg)** · Apple silicon, macOS 14 or later · [all releases](https://github.com/markoBlagotinsek/snapgrid/releases)
+
 - **Zones:** draw your own layout for each display (Edit Zones…), or start from a preset: Single Zone, 2 Columns, 3 Columns, 2×2 Grid, Priority.
 - **Snapping:** start dragging a window, hold ⇧, and drop it into a zone.
 - **Shortcuts** (same as Rectangle's defaults): ⌃⌥ arrows for halves (press again for ⅔ and ⅓), ⌃⌥ U I J K for corners, ⌃⌥ D F G for thirds, ⌃⌥ E T for two-thirds, ⌃⌥↩ maximize, ⌃⌥C center, ⌃⌥ = / - larger and smaller, ⌃⌥⌫ restore, ⌃⌥⌘ ← → to another display.
