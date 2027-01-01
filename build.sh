@@ -7,7 +7,7 @@ APP=build/Snapgrid.app
 # macOS ties the Accessibility permission to this ID + the signing certificate below.
 BUNDLE_ID="${BUNDLE_ID:-local.Snapgrid}"
 SIGNING_NAME="${SIGNING_NAME:-Local App Signing}"
-VERSION="${VERSION:-0.10.1}"   # shown in Finder's Get Info and at the top of the menu
+VERSION="${VERSION:-0.10.2}"   # shown in Finder's Get Info and at the top of the menu
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
@@ -41,17 +41,20 @@ PLIST
 
 # Sign with the local self-signed identity when it exists: a stable signature means macOS keeps the
 # Accessibility permission across rebuilds. Falls back to ad-hoc signing.
+# The hardened runtime stops other software from loading code into the app and using its permissions.
 IDENTITY=$(security find-identity -p codesigning | awk -v n="\"$SIGNING_NAME\"" 'index($0, n) {print $2; exit}')
 if [[ -n "$IDENTITY" ]]; then
-  codesign --force --deep --sign "$IDENTITY" "$APP"
+  codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
 else
   echo "warning: '$SIGNING_NAME' identity not found; ad-hoc signing (permissions reset on each rebuild)"
-  codesign --force --deep --sign - "$APP"
+  codesign --force --deep --options runtime --sign - "$APP"
 fi
 echo "Built $APP"
 
 if [[ " $* " == *" --install "* ]]; then
   pkill -x Snapgrid || true
+  # Wait for the old copy to quit: the new one exits at once if it still sees it running.
+  for _ in {1..50}; do pgrep -x Snapgrid >/dev/null || break; sleep 0.1; done
   rm -rf /Applications/Snapgrid.app
   cp -R "$APP" /Applications/
   # macOS should know only the installed copy, or permissions can attach to the build copy

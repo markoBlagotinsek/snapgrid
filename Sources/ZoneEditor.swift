@@ -197,7 +197,7 @@ private final class EditorView: NSView {
     }
 
     private func deleteZone(at i: Int) {
-        guard zones.indices.contains(i) else { return }
+        guard drag == nil, zones.indices.contains(i) else { return }
         var new = zones
         new.remove(at: i)
         setZones(new, action: "Delete Zone")
@@ -355,6 +355,7 @@ private final class EditorView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        guard drag == nil else { return }   // a zone must not disappear while it's being dragged
         switch event.keyCode {
         case 51, 117: // ⌫ / ⌦
             if let i = selected { deleteZone(at: i) }
@@ -366,6 +367,7 @@ private final class EditorView: NSView {
 
     /// ⌘Z / ⇧⌘Z (the app has no Edit menu, so handle them here).
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard drag == nil else { return true }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard event.charactersIgnoringModifiers?.lowercased() == "z", mods.contains(.command) else {
             return super.performKeyEquivalent(with: event)

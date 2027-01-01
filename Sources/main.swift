@@ -233,8 +233,9 @@ if CommandLine.arguments.contains("--unregister-login-item") {
     exit(0)
 }
 
-// Only one copy runs at a time (e.g. login item firing while one is already open).
-if let me = Bundle.main.bundleIdentifier,
+// Only one copy runs at a time (e.g. login item firing while one is already open). A copy opened from
+// elsewhere (a new version on a disk image) carries on, so AppMover can offer to replace the running one.
+if MainActor.assumeIsolated({ AppMover.isInstalled }), let me = Bundle.main.bundleIdentifier,
    NSRunningApplication.runningApplications(withBundleIdentifier: me)
        .contains(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
     exit(0)

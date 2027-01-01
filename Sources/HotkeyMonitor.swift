@@ -56,7 +56,11 @@ private func tapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEve
     // Window shortcuts (defaults: ⌃⌥ + arrows, U/I/J/K, D/F/G/E/T, ↩, C, ⌫, -/=, ⌃⌥⌘ ←/→); user-editable.
     if type == .keyDown,
        let action = ShortcutTable.shared.action(key: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) {
-        DispatchQueue.main.async { MainActor.assumeIsolated { WindowActions.shared.perform(action) } }
+        // Holding the keys down repeats only the resize steps; a half would otherwise keep cycling its width.
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        if !isRepeat || action == .larger || action == .smaller {
+            DispatchQueue.main.async { MainActor.assumeIsolated { WindowActions.shared.perform(action) } }
+        }
         return nil
     }
     return Unmanaged.passUnretained(event)

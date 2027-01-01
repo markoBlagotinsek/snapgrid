@@ -306,6 +306,9 @@ final class ShortcutsWindowController: NSWindowController, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    /// Recording pauses every shortcut, so it must not outlive the window's focus.
+    func windowDidResignKey(_ notification: Notification) { window?.makeFirstResponder(nil) }
+
     func windowWillClose(_ notification: Notification) {
         window?.makeFirstResponder(nil)   // stops a recording in progress
         ShortcutStore.isRecording = false
@@ -414,7 +417,10 @@ final class ShortcutsWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    @objc private func toggleEnabled() { ShortcutStore.isEnabled = enableBox.state == .on }
+    @objc private func toggleEnabled() {
+        window?.makeFirstResponder(nil)   // stops a recording in progress
+        ShortcutStore.isEnabled = enableBox.state == .on
+    }
 
     @objc private func clearShortcut(_ sender: NSButton) {
         guard let id = sender.identifier?.rawValue, let action = WindowAction(rawValue: id) else { return }
